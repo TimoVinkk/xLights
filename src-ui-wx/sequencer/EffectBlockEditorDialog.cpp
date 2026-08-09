@@ -14,6 +14,7 @@
 
 #include <wx/button.h>
 #include <wx/event.h>
+#include <wx/intl.h>
 #include <wx/listbox.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
