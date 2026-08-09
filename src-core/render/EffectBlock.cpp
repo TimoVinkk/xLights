@@ -289,18 +289,21 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
     PixelBufferClass nested(ctx);
     nested.InitBuffer(*model, numChildLayers, frameTimeMs);
 
-    std::vector<bool> validLayers(size_t(numChildLayers), false);
-    std::vector<SettingsMap> settingsMaps(size_t(numChildLayers));
-    std::vector<int> lastEffectIdx(size_t(numChildLayers), 0);
+    // Brace-init avoids most-vexing-parse: settingsMaps(size_t(n)) is a function decl.
+    const size_t layerCount = static_cast<size_t>(numChildLayers);
+    std::vector<bool> validLayers(layerCount, false);
+    std::vector<SettingsMap> settingsMaps(layerCount);
+    std::vector<int> lastEffectIdx(layerCount, 0);
 
     for (int layer = numChildLayers - 1; layer >= 0; --layer) {
-        EffectLayer* elayer = childLayerStorage[static_cast<size_t>(layer)].get();
+        const size_t layerIdx = static_cast<size_t>(layer);
+        EffectLayer* elayer = childLayerStorage[layerIdx].get();
         if (elayer == nullptr) {
             continue;
         }
 
-        SettingsMap& layerSettings = settingsMaps[static_cast<size_t>(layer)];
-        int& lastIdx = lastEffectIdx[static_cast<size_t>(layer)];
+        SettingsMap& layerSettings = settingsMaps[layerIdx];
+        int& lastIdx = lastEffectIdx[layerIdx];
         Effect* ef = FindEffectForFrame(elayer, frame, frameTimeMs, lastIdx);
 
         InitializeLayer(layer, frame, ef, layerSettings, &nested);
@@ -333,11 +336,11 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
         }
 
         const bool rendered = RenderChildEffect(ef, layer, frame, layerSettings, nested);
-        validLayers[static_cast<size_t>(layer)] = rendered;
+        validLayers[layerIdx] = rendered;
     }
 
     for (int layer = numChildLayers - 1; layer >= 0; --layer) {
-        if (validLayers[size_t(layer)]) {
+        if (validLayers[static_cast<size_t>(layer)]) {
             GPURenderUtils::waitForRenderCompletion(&nested.BufferForLayer(layer, -1));
         }
     }
