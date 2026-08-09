@@ -9503,6 +9503,26 @@ void EffectsGrid::CreateOrEditEffectBlock()
             targetEffect->GetPaletteAsString());
     }
 
+    if (!alreadyBlock) {
+        // Seed one white On placeholder so OK immediately produces visible output.
+        auto& layers = EffectBlock::Registry().ChildLayers(targetEffect->GetID());
+        if (layers.empty()) {
+            Element* parentElement = hostLayer->GetParentElement();
+            if (parentElement != nullptr) {
+                layers.push_back(std::make_unique<EffectLayer>(parentElement));
+                const std::string name = xlights->GetEffectManager().GetEffectName(EffectManager::eff_ON);
+                std::string palette = "C_BUTTON_Palette1=#FFFFFF,C_CHECKBOX_Palette1=1";
+                const std::string hostPal = targetEffect->GetPaletteAsString();
+                if (!hostPal.empty()) {
+                    palette = hostPal;
+                }
+                layers[0]->AddEffect(0, name, "", palette,
+                                     targetEffect->GetStartTimeMS(), targetEffect->GetEndTimeMS(),
+                                     EFFECT_NOT_SELECTED, false);
+            }
+        }
+    }
+
     EffectBlockEditorDialog dlg(this, targetEffect, xlights->GetEffectManager());
     dlg.ShowModal();
 

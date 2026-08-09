@@ -55,7 +55,9 @@ void EffectBlockEditorDialog::BuildUi()
     auto* root = new wxBoxSizer(wxVERTICAL);
 
     root->Add(new wxStaticText(this, wxID_ANY,
-                               _("Child layers render inside this block (max 8). Placeholder effects use \"On\" spanning the block timing.")),
+                               _("Child layers are private to this block (max 8) — they do not appear on the timeline.\n"
+                                 "1) Add layer  2) Add placeholder (white On)  3) OK, then scrub/play to render.\n"
+                                 "Empty block output is black; that is expected until placeholders exist.")),
               0, wxALL | wxEXPAND, 8);
 
     auto* listsRow = new wxBoxSizer(wxHORIZONTAL);
@@ -239,7 +241,13 @@ void EffectBlockEditorDialog::OnAddPlaceholderEffect(wxCommandEvent& event)
     const int startMs = _hostEffect->GetStartTimeMS();
     const int endMs = _hostEffect->GetEndTimeMS();
     const std::string name = _effectManager.GetEffectName(EffectManager::eff_ON);
-    layer->AddEffect(0, name, "", "", startMs, endMs, EFFECT_NOT_SELECTED, false);
+    // Empty palette renders as black/"nothing" — match EffectsGrid CreateACEffect default.
+    std::string palette = "C_BUTTON_Palette1=#FFFFFF,C_CHECKBOX_Palette1=1";
+    const std::string hostPal = _hostEffect->GetPaletteAsString();
+    if (!hostPal.empty()) {
+        palette = hostPal;
+    }
+    layer->AddEffect(0, name, "", palette, startMs, endMs, EFFECT_NOT_SELECTED, false);
     RefreshLayerList();
     RefreshEffectList();
 }
