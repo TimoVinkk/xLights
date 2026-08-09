@@ -8,7 +8,8 @@
 - [x] Fork cloned locally; `origin` = TimoVinkk/xLights, `upstream` = xLightsSequencer/xLights
 - [x] Branch `effect-blocks` created
 - [x] Coordination + design lock docs on branch
-- [ ] Dedicated Windows CI workflow green on `effect-blocks`
+- [x] Dedicated Windows CI workflow green on `effect-blocks` ([run #1](https://github.com/TimoVinkk/xLights/actions/runs/31306471261))
+- [ ] Artifact `xLights_Exe` downloaded and smoke-run on Windows
 
 ## Waves (Phase A — workspace)
 
@@ -16,7 +17,7 @@
 |------|------|----------------|--------|
 | 0 Bootstrap | serial | `effect-blocks` | done locally |
 | 1 CI / Docs / Scripts / Cursor | parallel | `setup/*` | merged on `effect-blocks` |
-| 2 Integrator | serial | merge → `effect-blocks` | after push |
+| 2 Integrator | serial | merge → `effect-blocks` | CI green; artifact smoke test pending |
 
 ## Waves (Phase B — Effect Blocks)
 
