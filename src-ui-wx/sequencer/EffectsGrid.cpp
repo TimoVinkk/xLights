@@ -9494,7 +9494,7 @@ void EffectsGrid::CreateOrEditEffectBlock()
         mSequenceElements->get_undo_mgr().CreateUndoStep();
         targetEffect->SetEffectIndex(EffectManager::eff_EFFECTBLOCK);
         targetEffect->SetEffectName(xlights->GetEffectManager().GetEffectName(EffectManager::eff_EFFECTBLOCK));
-        targetEffect->SetSettings("");
+        targetEffect->SetSettings("", true);
         mSequenceElements->get_undo_mgr().CaptureModifiedEffect(
             hostLayer->GetParentElement()->GetName(),
             hostLayer->GetIndex(),
