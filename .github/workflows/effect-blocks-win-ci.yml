@@ -132,11 +132,12 @@ jobs:
     - name: xLights
       working-directory: xLights
       shell: pwsh
+      env:
+        SCCACHE_GHA_ENABLED: ""
       run: |
         $log = Join-Path $env:RUNNER_TEMP "msbuild-effect-blocks.log"
         msbuild /m:10 xLights.sln `
           /p:Configuration="Release" /p:Platform="x64" `
-          /p:CLToolExe=cl.bat /p:CLToolPath="$env:SCCACHE_WRAPPER_DIR" `
           /p:TrackFileAccess=false `
           /p:UseMultiToolTask=true `
           /fl /flp:"logfile=$log;verbosity=normal"
