@@ -10,15 +10,20 @@
 
 #include <cassert>
 #include <limits>
+#include <memory>
+#include <unordered_map>
 
 #include <algorithm>
 #include <spdlog/fmt/fmt.h>
 
 #include "SequenceElements.h"
+#include "EffectBlock.h"
+#include "EffectLayer.h"
 #include "pugixml.hpp"
 #include "RenderUtils.h"
 #include "RenderContext.h"
 #include "SequenceFile.h"
+#include "../effects/EffectManager.h"
 #include "../effects/RenderableEffect.h"
 #include "../models/SubModel.h"
 #include "../models/ModelGroup.h"
@@ -749,6 +754,33 @@ int SequenceElements::LoadEffects(EffectLayer* effectLayer,
                             // posts >111k render events on desktop, hanging the open).
                             Effect::ScopedSymbolPropagationSuppressor noFanOut;
                             newEffect->LinkToSymbol(symbolId);
+                        }
+                    }
+                    if (newEffect != nullptr && type != STR_TIMING
+                        && (newEffect->GetEffectIndex() == EffectManager::eff_EFFECTBLOCK
+                            || effectName == "Effect Block")) {
+                        Element* parentElement = effectLayer->GetParentElement();
+                        if (parentElement != nullptr) {
+                            auto& childLayers = EffectBlock::Registry().ChildLayers(newEffect->GetID());
+                            childLayers.clear();
+                            for (auto blockChild : effect.children()) {
+                                if (std::string(blockChild.name()) != STR_EFFECTLAYER) {
+                                    continue;
+                                }
+                                if (childLayers.size() >= EffectBlock::kMaxChildLayers) {
+                                    spdlog::warn(
+                                        "Effect Block on {}: more than {} nested EffectLayer nodes; extras ignored.",
+                                        parentElement->GetName(), EffectBlock::kMaxChildLayers);
+                                    break;
+                                }
+                                childLayers.push_back(std::make_unique<EffectLayer>(parentElement));
+                                EffectLayer* childLayer = childLayers.back().get();
+                                std::string layerName = blockChild.attribute("layerName").as_string("");
+                                if (!layerName.empty()) {
+                                    childLayer->SetLayerName(layerName);
+                                }
+                                LoadEffects(childLayer, type, blockChild, effectStrings, colorPalettes, importing);
+                            }
                         }
                     }
                 } else {
@@ -2356,6 +2388,110 @@ int SequenceElements::RenameModelFaceReferences(const std::string& modelName, co
 void SequenceElements::AddRenderDependency(const std::string &layer, const std::string &model) {
     std::unique_lock<std::mutex> locker(renderDepLock);
     renderDependency[layer].insert(model);
+}
+
+namespace {
+
+void WriteEffectsToXmlNode(EffectLayer* layer,
+    pugi::xml_node& effect_layer_node,
+    std::unordered_map<std::string, int>& colorPalettes,
+    pugi::xml_node& colorPalette_node,
+    std::unordered_map<std::string, int>& effectStrings,
+    pugi::xml_node& effectDB_Node)
+{
+    const int num_effects = layer->GetEffectCount();
+    for (int k = 0; k < num_effects; ++k) {
+        Effect* effect = layer->GetEffect(k);
+        std::string settings = effect->GetSettingsAsString();
+        const int size = int(effectStrings.size());
+        int ref = effectStrings[settings] - 1;
+        if (ref == -1) {
+            ref = size;
+            effectStrings[settings] = ref + 1;
+            auto dbNode = effectDB_Node.append_child("Effect");
+            dbNode.text().set(settings);
+        }
+
+        auto effect_node = effect_layer_node.append_child("Effect");
+        effect_node.append_attribute("ref") = ref;
+        effect_node.append_attribute("name") = XmlSafe(effect->GetEffectName());
+        if (effect->GetProtected()) {
+            effect_node.append_attribute("protected") = "1";
+        }
+        if (effect->GetSelected()) {
+            effect_node.append_attribute("selected") = "1";
+        }
+        if (effect->GetID()) {
+            effect_node.append_attribute("id") = effect->GetID();
+        }
+        effect_node.append_attribute("startTime") = effect->GetStartTimeMS();
+        effect_node.append_attribute("endTime") = effect->GetEndTimeMS();
+        if (effect->IsLinkedToSymbol()) {
+            effect_node.append_attribute("linkedSymbol") = effect->GetLinkedSymbolId().c_str();
+        }
+        std::string palette = effect->GetPaletteAsString();
+        if (!palette.empty()) {
+            const int palSize = int(colorPalettes.size());
+            int pref = colorPalettes[palette] - 1;
+            if (pref == -1) {
+                pref = palSize;
+                colorPalettes[palette] = pref + 1;
+                auto palNode = colorPalette_node.append_child("ColorPalette");
+                palNode.text().set(palette);
+            }
+            effect_node.append_attribute("palette") = pref;
+        }
+        if (effect->GetEffectIndex() == EffectManager::eff_EFFECTBLOCK
+            || effect->GetEffectName() == "Effect Block") {
+            const auto& childLayers = EffectBlock::Registry().ChildLayers(effect->GetID());
+            for (const auto& childLayerPtr : childLayers) {
+                if (childLayerPtr == nullptr) {
+                    continue;
+                }
+                EffectLayer* childLayer = childLayerPtr.get();
+                if (childLayer->GetEffectCount() == 0 && childLayer->GetLayerName().empty()) {
+                    continue;
+                }
+                auto child_layer_node = effect_node.append_child("EffectLayer");
+                if (!childLayer->GetLayerName().empty()) {
+                    child_layer_node.append_attribute("layerName") = childLayer->GetLayerName();
+                }
+                WriteEffectsToXmlNode(childLayer, child_layer_node, colorPalettes, colorPalette_node, effectStrings, effectDB_Node);
+            }
+        }
+    }
+}
+
+} // namespace
+
+void AppendEffectBlockChildLayersToEffectNode(
+    Effect* hostEffect,
+    pugi::xml_node& effect_node,
+    std::unordered_map<std::string, int>& colorPalettes,
+    pugi::xml_node& colorPalette_node,
+    std::unordered_map<std::string, int>& effectStrings,
+    pugi::xml_node& effectDB_Node)
+{
+    if (hostEffect == nullptr
+        || (hostEffect->GetEffectIndex() != EffectManager::eff_EFFECTBLOCK
+            && hostEffect->GetEffectName() != "Effect Block")) {
+        return;
+    }
+    const auto& childLayers = EffectBlock::Registry().ChildLayers(hostEffect->GetID());
+    for (const auto& childLayerPtr : childLayers) {
+        if (childLayerPtr == nullptr) {
+            continue;
+        }
+        EffectLayer* childLayer = childLayerPtr.get();
+        if (childLayer->GetEffectCount() == 0 && childLayer->GetLayerName().empty()) {
+            continue;
+        }
+        auto child_layer_node = effect_node.append_child("EffectLayer");
+        if (!childLayer->GetLayerName().empty()) {
+            child_layer_node.append_attribute("layerName") = childLayer->GetLayerName();
+        }
+        WriteEffectsToXmlNode(childLayer, child_layer_node, colorPalettes, colorPalette_node, effectStrings, effectDB_Node);
+    }
 }
 
 EffectManager &SequenceElements::GetEffectManager() {
