@@ -25,16 +25,31 @@
 |------|------|-------------|
 | 0 Foundation | serial | `EffectBlock*`, `EffectBlockEffect*`, `EffectManager*`, `Xlights.vcxproj` |
 | 1 Render | parallel | `EffectBlock.cpp`, `EffectBlockEffect.cpp` (render only) |
-| 1 Serialize | parallel | `SequenceElements.cpp` (block child XML only) |
-| 1 UI | parallel | `EffectsGrid.*`, `EffectBlockEditorDialog.*` |
+| 1 Serialize | parallel | `SequenceElements.cpp` / `SequenceFile.cpp` (block child XML) |
+| 1 UI (prototype) | parallel | `EffectsGrid.*`, `EffectBlockEditorDialog.*` (dialog — superseded) |
 | 2 Integrator | serial | merge order: Render → Serialize → UI |
+
+## Waves (Phase C — Timeline UI)
+
+See [PHASE2_UI.md](PHASE2_UI.md) and UI section of [DESIGN_LOCK.md](DESIGN_LOCK.md).
+
+| Wave | Mode | Owner paths |
+|------|------|-------------|
+| 0 Lock docs | serial | `docs/effect-blocks/*` |
+| 1 Create-from-selection | serial | `EffectsGrid.cpp` (menu enable + pack/create) |
+| 2 Visible rows + paint | serial | `SequenceElements.*`, `RowHeading.*` |
+| 3 Open/close + grid edit | serial | `EffectsGrid.*` |
+| 4 Block layer insert menu | serial | `RowHeading.cpp` |
+| 5 Remove dialog path | serial | delete/stop using `EffectBlockEditorDialog.*` |
 
 ## Do not touch (unless assigned)
 
 - `RenderEngine.cpp` / `RenderJob` internals
 - `PixelBuffer.cpp` (`mixColors`, `GetMixedColor`)
-- `RowHeading`, `ElementLayers`, `BlendingPanel`
+- `BlendingPanel` (unless needed for canvas warning UX)
 - Upstream `win_CI.yml` (use `effect-blocks-win-ci.yml` instead)
+
+**Phase C may touch** `RowHeading.*` and `SequenceElements` visible-row population (forbidden in Phase B).
 
 ## Agent prompt template
 
