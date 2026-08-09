@@ -82,6 +82,7 @@ void SequenceElements::ClearAllViews()
 
 void SequenceElements::Clear() {
     ClearAllViews();
+    _openedEffectBlock = nullptr;
     mVisibleRowInformation.clear();
     mRowInformation.clear();
     mSelectedRanges.clear();
@@ -175,7 +176,17 @@ EffectLayer* SequenceElements::GetEffectLayer(const Row_Information_Struct *s) c
     if (s == nullptr) {
         return nullptr;
     }
+    if (s->effectBlockHost != nullptr) {
+        const auto& children = EffectBlock::Registry().ChildLayers(s->effectBlockHost);
+        if (s->layerIndex < 0 || static_cast<size_t>(s->layerIndex) >= children.size()) {
+            return nullptr;
+        }
+        return children[static_cast<size_t>(s->layerIndex)].get();
+    }
     Element* e = s->element;
+    if (e == nullptr) {
+        return nullptr;
+    }
     if (s->strandIndex == -1) {
         return e->GetEffectLayer(s->layerIndex);
     }
@@ -761,7 +772,7 @@ int SequenceElements::LoadEffects(EffectLayer* effectLayer,
                             || effectName == "Effect Block")) {
                         Element* parentElement = effectLayer->GetParentElement();
                         if (parentElement != nullptr) {
-                            auto& childLayers = EffectBlock::Registry().ChildLayers(newEffect->GetID());
+                            auto& childLayers = EffectBlock::Registry().ChildLayers(newEffect);
                             childLayers.clear();
                             for (auto blockChild : effect.children()) {
                                 if (std::string(blockChild.name()) != STR_EFFECTLAYER) {
@@ -1254,6 +1265,7 @@ void addModelElement(ModelElement* elem, std::vector<Row_Information_Struct>& mR
     std::vector <Element*>& elements,
     bool submodel,
     bool hideUnusedSubmodels,
+    Effect* openedEffectBlock,
     int nestDepth = 0)
 {
 
@@ -1270,11 +1282,33 @@ void addModelElement(ModelElement* elem, std::vector<Row_Information_Struct>& mR
             ri.layerName = elem->GetEffectLayer(j)->GetLayerName();
             ri.Collapsed = elem->GetCollapsed();
             ri.colorIndex = 0;
-            ri.layerIndex = j;
+            ri.layerIndex = static_cast<int>(j);
             ri.Index = rowIndex++;
             ri.submodel = submodel;
             ri.nestDepth = nestDepth;
+            ri.effectBlockHost = nullptr;
             mRowInformation.push_back(ri);
+
+            if (openedEffectBlock != nullptr
+                && openedEffectBlock->GetParentEffectLayer() == elem->GetEffectLayer(j)) {
+                const auto& children = EffectBlock::Registry().ChildLayers(openedEffectBlock);
+                for (size_t c = 0; c < children.size(); ++c) {
+                    Row_Information_Struct cri;
+                    cri.element = elem;
+                    cri.displayName = elem->GetName();
+                    cri.layerName = children[c] && !children[c]->GetLayerName().empty()
+                                        ? children[c]->GetLayerName()
+                                        : ("EB " + std::to_string(c + 1));
+                    cri.Collapsed = false;
+                    cri.colorIndex = 0;
+                    cri.layerIndex = static_cast<int>(c);
+                    cri.Index = rowIndex++;
+                    cri.submodel = submodel;
+                    cri.nestDepth = nestDepth + 1;
+                    cri.effectBlockHost = openedEffectBlock;
+                    mRowInformation.push_back(cri);
+                }
+            }
         }
     }
     else {
@@ -1288,6 +1322,7 @@ void addModelElement(ModelElement* elem, std::vector<Row_Information_Struct>& mR
         ri.Index = rowIndex++;
         ri.submodel = submodel;
         ri.nestDepth = nestDepth;
+        ri.effectBlockHost = nullptr;
         mRowInformation.push_back(ri);
     }
     Model* cls = elem->GetSequenceElements()->GetRenderContext()->GetModel(elem->GetModelName());
@@ -1314,7 +1349,7 @@ void addModelElement(ModelElement* elem, std::vector<Row_Information_Struct>& mR
                         addSubModelElement(selem, mRowInformation, rowIndex, elements, nestDepth);
                     }
                     else {
-                        addModelElement(melem, mRowInformation, rowIndex, elements, true, hideUnusedSubmodels, nestDepth + 1);
+                        addModelElement(melem, mRowInformation, rowIndex, elements, true, hideUnusedSubmodels, openedEffectBlock, nestDepth + 1);
                     }
                 }
             }
@@ -1347,6 +1382,7 @@ void addModelElement(ModelElement* elem, std::vector<Row_Information_Struct>& mR
                 }
                 ri.submodel = submodel;
                 ri.nestDepth = nestDepth + 1;
+                ri.effectBlockHost = nullptr;
                 mRowInformation.push_back(ri);
             }
 
@@ -1365,6 +1401,7 @@ void addModelElement(ModelElement* elem, std::vector<Row_Information_Struct>& mR
                     ri.nodeIndex = n;
                     ri.submodel = submodel;
                     ri.nestDepth = nestDepth + 2;
+                    ri.effectBlockHost = nullptr;
                     mRowInformation.push_back(ri);
                 }
             }
@@ -1449,7 +1486,7 @@ void SequenceElements::PopulateRowInformation()
         if (elem != nullptr)
         {
             if (elem->GetVisible() && elem->GetType() == ElementType::ELEMENT_TYPE_MODEL) {
-                addModelElement(dynamic_cast<ModelElement*>(elem), mRowInformation, rowIndex, mAllViews[MASTER_VIEW], false, mHideUnusedSubmodels);
+                addModelElement(dynamic_cast<ModelElement*>(elem), mRowInformation, rowIndex, mAllViews[MASTER_VIEW], false, mHideUnusedSubmodels, _openedEffectBlock);
             }
         }
     }
@@ -1478,6 +1515,15 @@ void SequenceElements::PopulateVisibleRowInformation()
         mRowInformation[row + mFirstVisibleModelRow].RowNumber = row;
         mVisibleRowInformation.push_back(mRowInformation[row + mFirstVisibleModelRow]);
     }
+}
+
+void SequenceElements::SetOpenedEffectBlock(Effect* host)
+{
+    if (_openedEffectBlock == host) {
+        return;
+    }
+    _openedEffectBlock = host;
+    PopulateRowInformation();
 }
 
 int SequenceElements::SetFirstVisibleModelRow(int row)

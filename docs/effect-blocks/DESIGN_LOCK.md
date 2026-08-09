@@ -4,9 +4,10 @@ Decisions from Phase 0 report §9 + Phase 2 UI vision (2026-08-09). Change only 
 
 ## Data model
 
-- **Child layers:** stored in a **side map keyed by `Effect::GetID()`**, owned by `EffectBlock` / `EffectBlockEffect`.
+- **Child layers:** stored in a **side map keyed by host `Effect*`**, owned by `EffectBlock` registry.
 - **No new fields** on base class `Effect`.
 - Child layers are **not** real model `Element` layers; they must not appear in `Element::mEffectLayers`.
+- Do **not** key by `Effect::GetID()` alone — IDs are layer-local and collide across layers.
 
 ## Render (Phase 1 prototype)
 

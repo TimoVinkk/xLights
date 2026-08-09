@@ -319,7 +319,10 @@ private:
     void LinkEffectToSymbol(int symbolIndex);
 
     void CreateOrEditEffectBlock();
+    void ToggleEffectBlockOpen(Effect* host);
+    void RefreshEffectBlockRows();
     static bool IsEffectBlockHost(const Effect* effect);
+    std::vector<Effect*> CollectEffectsForBlockCreate() const;
 
     SequenceElements* mSequenceElements = nullptr;
     bool mIsDrawing = false;

@@ -1303,7 +1303,7 @@ static void AppendEffectBlockChildLayersToEffectNode(
             && hostEffect->GetEffectName() != "Effect Block")) {
         return;
     }
-    const auto& childLayers = EffectBlock::Registry().ChildLayers(hostEffect->GetID());
+    const auto& childLayers = EffectBlock::Registry().ChildLayers(hostEffect);
     for (const auto& childLayerPtr : childLayers) {
         if (childLayerPtr == nullptr) {
             continue;

@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <vector>
+
 class Effect;
 class EffectLayer;
 class RenderBuffer;
@@ -22,18 +23,17 @@ public:
     EffectBlock(const EffectBlock&) = delete;
     EffectBlock& operator=(const EffectBlock&) = delete;
 
-    void SetHostEffectId(int effectId);
-    int GetHostEffectId() const { return _hostEffectId; }
+    // Keyed by host Effect* (layer-local GetID() is not unique across layers).
+    std::vector<std::unique_ptr<EffectLayer>>& ChildLayers(Effect* hostEffect);
+    const std::vector<std::unique_ptr<EffectLayer>>& ChildLayers(Effect* hostEffect) const;
 
-    std::vector<std::unique_ptr<EffectLayer>>& ChildLayers(int hostEffectId);
-    const std::vector<std::unique_ptr<EffectLayer>>& ChildLayers(int hostEffectId) const;
+    void Erase(Effect* hostEffect);
 
-    // Composites child layers into host RenderBuffer for the current frame (Phase 1 mini-pipeline).
+    // Composites child layers into host RenderBuffer for the current frame.
     void RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output);
 
     static EffectBlock& Registry();
 
 private:
-    int _hostEffectId = -1;
-    std::map<int, std::vector<std::unique_ptr<EffectLayer>>> _childLayersByHostId;
+    std::map<Effect*, std::vector<std::unique_ptr<EffectLayer>>> _childLayersByHost;
 };

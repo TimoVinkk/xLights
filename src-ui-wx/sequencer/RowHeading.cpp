@@ -13,6 +13,8 @@
 #include <wx/numdlg.h>
 #include <wx/confbase.h>
 
+#include <memory>
+
 #include "RowHeading.h"
 #include "xLightsVersion.h"
 #include "shared/utils/BitmapCache.h"
@@ -24,6 +26,7 @@
 #include "EffectsGrid.h"
 #include "color/ColorManager.h"
 #include "render/SequenceElements.h"
+#include "render/EffectBlock.h"
 #include "render/SongStructureManager.h"
 #include "media/AudioManager.h"
 #include "media/OnsetDetector.h"
@@ -650,6 +653,14 @@ void RowHeading::rightClick( wxMouseEvent& event)
                 || element->GetType() == ElementType::ELEMENT_TYPE_SUBMODEL
                 || element->GetType() == ElementType::ELEMENT_TYPE_STRAND) {
                 if (ri->nodeIndex < 0) {
+                    if (ri->effectBlockHost != nullptr) {
+                        mnuLayer.Append(ID_ROW_MNU_INSERT_LAYER_ABOVE, "Insert Effect Block Layer Above");
+                        mnuLayer.Append(ID_ROW_MNU_INSERT_LAYER_BELOW, "Insert Effect Block Layer Below");
+                        const auto& children = EffectBlock::Registry().ChildLayers(ri->effectBlockHost);
+                        if (children.size() > 1) {
+                            mnuLayer.Append(ID_ROW_MNU_DELETE_LAYER, "Delete Effect Block Layer");
+                        }
+                    } else {
                     mnuLayer.Append(ID_ROW_MNU_INSERT_LAYER_ABOVE, "Insert Layer Above");
                     mnuLayer.Append(ID_ROW_MNU_INSERT_LAYER_BELOW, "Insert Layer Below");
                     mnuLayer.Append(ID_ROW_MNU_INSERT_LAYERS_BELOW, "Insert Multiple Layers Below");
@@ -671,6 +682,7 @@ void RowHeading::rightClick( wxMouseEvent& event)
                         }
                         if (canDeleteUnused)
                             mnuLayer.Append(ID_ROW_MNU_DELETE_UNUSEDLAYERS, "Delete Unused Layers");
+                    }
                     }
                     mnuLayer.Append(ID_ROW_MNU_SETLAYERNAME, "Edit Layer Name");
                     mnuLayer.AppendSeparator();
@@ -1072,6 +1084,49 @@ void RowHeading::OnLayerPopup(wxCommandEvent& event)
         return;
 
     int layer_index = ri->layerIndex;
+    if (ri->effectBlockHost != nullptr) {
+        auto& children = EffectBlock::Registry().ChildLayers(ri->effectBlockHost);
+        Element* modelEl = ri->effectBlockHost->GetParentEffectLayer() != nullptr
+                               ? ri->effectBlockHost->GetParentEffectLayer()->GetParentElement()
+                               : nullptr;
+        if (id == ID_ROW_MNU_INSERT_LAYER_ABOVE) {
+            if (static_cast<int>(children.size()) >= EffectBlock::kMaxChildLayers) {
+                wxMessageBox(wxString::Format(_("At most %d Effect Block layers."), EffectBlock::kMaxChildLayers),
+                             _("Effect Block"), wxOK | wxICON_WARNING, this);
+                return;
+            }
+            children.insert(children.begin() + layer_index, std::make_unique<EffectLayer>(modelEl));
+            children[static_cast<size_t>(layer_index)]->SetLayerName("EB " + std::to_string(layer_index + 1));
+            mSequenceElements->PopulateRowInformation();
+            wxCommandEvent eventRowHeaderChanged(EVT_ROW_HEADINGS_CHANGED);
+            wxPostEvent(GetParent(), eventRowHeaderChanged);
+            return;
+        } else if (id == ID_ROW_MNU_INSERT_LAYER_BELOW) {
+            if (static_cast<int>(children.size()) >= EffectBlock::kMaxChildLayers) {
+                wxMessageBox(wxString::Format(_("At most %d Effect Block layers."), EffectBlock::kMaxChildLayers),
+                             _("Effect Block"), wxOK | wxICON_WARNING, this);
+                return;
+            }
+            const size_t insertAt = static_cast<size_t>(layer_index + 1);
+            children.insert(children.begin() + insertAt, std::make_unique<EffectLayer>(modelEl));
+            children[insertAt]->SetLayerName("EB " + std::to_string(insertAt + 1));
+            mSequenceElements->PopulateRowInformation();
+            wxCommandEvent eventRowHeaderChanged(EVT_ROW_HEADINGS_CHANGED);
+            wxPostEvent(GetParent(), eventRowHeaderChanged);
+            return;
+        } else if (id == ID_ROW_MNU_DELETE_LAYER) {
+            if (children.size() <= 1) {
+                return;
+            }
+            if (layer_index >= 0 && static_cast<size_t>(layer_index) < children.size()) {
+                children.erase(children.begin() + layer_index);
+                mSequenceElements->PopulateRowInformation();
+                wxCommandEvent eventRowHeaderChanged(EVT_ROW_HEADINGS_CHANGED);
+                wxPostEvent(GetParent(), eventRowHeaderChanged);
+            }
+            return;
+        }
+    }
     if (id == ID_ROW_MNU_INSERT_LAYER_ABOVE) {
         element->InsertEffectLayer(layer_index);
         wxCommandEvent eventRowHeaderChanged(EVT_ROW_HEADINGS_CHANGED);
@@ -2711,12 +2766,21 @@ void RowHeading::render( wxPaintEvent& event )
                 }
             } else {
                 wxRect r(DEFAULT_ROW_HEADING_MARGIN + indentX, startY, w - DEFAULT_ROW_HEADING_MARGIN - indentX, DEFAULT_ROW_HEADING_HEIGHT);
+                if (rowInfo->effectBlockHost != nullptr) {
+                    dc.SetPen(*wxCYAN_PEN);
+                    wxString lay = wxString::Format("EB[%d] ", rowInfo->layerIndex + 1);
+                    if (!rowInfo->layerName.empty()) {
+                        lay += rowInfo->layerName;
+                    }
+                    dc.DrawLabel(lay, r, wxALIGN_CENTER_VERTICAL | wxALIGN_LEFT);
+                } else {
                 dc.SetPen(*wxBLUE_PEN);
                 wxString lay = wxString::Format("[%d] ", rowInfo->layerIndex + 1);
                 if (!rowInfo->layerName.empty()) {
                     lay += rowInfo->layerName;
                 }
                 dc.DrawLabel(lay, r, wxALIGN_CENTER_VERTICAL | wxALIGN_LEFT);
+                }
             }
             dc.SetPen(penOutline);
             dc.SetBrush(brush2);

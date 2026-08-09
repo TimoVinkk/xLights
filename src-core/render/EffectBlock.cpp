@@ -241,24 +241,35 @@ EffectBlock& EffectBlock::Registry()
 EffectBlock::EffectBlock() = default;
 EffectBlock::~EffectBlock() = default;
 
-void EffectBlock::SetHostEffectId(int effectId)
+std::vector<std::unique_ptr<EffectLayer>>& EffectBlock::ChildLayers(Effect* hostEffect)
 {
-    _hostEffectId = effectId;
+    static std::vector<std::unique_ptr<EffectLayer>> orphan;
+    if (hostEffect == nullptr) {
+        orphan.clear();
+        return orphan;
+    }
+    return _childLayersByHost[hostEffect];
 }
 
-std::vector<std::unique_ptr<EffectLayer>>& EffectBlock::ChildLayers(int hostEffectId)
-{
-    return _childLayersByHostId[hostEffectId];
-}
-
-const std::vector<std::unique_ptr<EffectLayer>>& EffectBlock::ChildLayers(int hostEffectId) const
+const std::vector<std::unique_ptr<EffectLayer>>& EffectBlock::ChildLayers(Effect* hostEffect) const
 {
     static const std::vector<std::unique_ptr<EffectLayer>> empty;
-    auto it = _childLayersByHostId.find(hostEffectId);
-    if (it == _childLayersByHostId.end()) {
+    if (hostEffect == nullptr) {
+        return empty;
+    }
+    auto it = _childLayersByHost.find(hostEffect);
+    if (it == _childLayersByHost.end()) {
         return empty;
     }
     return it->second;
+}
+
+void EffectBlock::Erase(Effect* hostEffect)
+{
+    if (hostEffect == nullptr) {
+        return;
+    }
+    _childLayersByHost.erase(hostEffect);
 }
 
 void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
@@ -275,8 +286,7 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
         return;
     }
 
-    const int hostId = hostEffect->GetID();
-    const auto& childLayerStorage = ChildLayers(hostId);
+    const auto& childLayerStorage = ChildLayers(hostEffect);
     const int numChildLayers = std::min(int(childLayerStorage.size()), kMaxChildLayers);
     if (numChildLayers <= 0) {
         output.Clear();

@@ -34,18 +34,20 @@ class SequenceViewManager;
 class Row_Information_Struct
 {
 public:
-    Element *element;
-    int Index;
-    int RowNumber;
-    bool Collapsed;
-    int colorIndex;
-    int layerIndex;
+    Element *element = nullptr;
+    int Index = 0;
+    int RowNumber = 0;
+    bool Collapsed = false;
+    int colorIndex = 0;
+    int layerIndex = 0;
     int strandIndex = -1;
     int nodeIndex = -1;
     std::string displayName;
     std::string layerName;
     bool submodel = false;
     int nestDepth = 0;
+    // Non-null when this visible row is a temporary Effect Block child layer row.
+    Effect* effectBlockHost = nullptr;
 };
 
 struct EffectRange
@@ -143,6 +145,11 @@ public:
 
     void PopulateRowInformation();
     void PopulateVisibleRowInformation();
+
+    // Effect Block timeline expand (Phase 2 UI). Host Effect* must remain alive while open.
+    void SetOpenedEffectBlock(Effect* host);
+    Effect* GetOpenedEffectBlock() const { return _openedEffectBlock; }
+    void ClearOpenedEffectBlock() { SetOpenedEffectBlock(nullptr); }
 
     void SetSequenceEnd(int ms);
     int GetSequenceEnd() const;
@@ -302,5 +309,8 @@ private:
     SequenceFaces mSequenceFaces;
     SongStructureManager mSongStructure;
     EffectSymbolManager _effectSymbolManager;
+
+    // Currently expanded Effect Block host (temporary child rows in mRowInformation).
+    Effect* _openedEffectBlock = nullptr;
 };
 

@@ -34,10 +34,16 @@
 #include "lyrics/LyricBreakdown.h"
 #include "MainSequencer.h"
 #include "render/PixelBuffer.h"
+#include "render/EffectBlock.h"
 #include "RowHeading.h"
 #include "render/SequenceElements.h"
 #include "render/SongStructureManager.h"
 #include "TimeLine.h"
+
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <vector>
 #include "sequencer/AutoLabelDialog.h"
 #include "shared/utils/BitmapCache.h"
 #include "sequencer/DuplicateDialog.h"
@@ -56,7 +62,6 @@
 #include "effects/PicturesEffect.h"
 #include "effects/ShaderEffect.h"
 #include "effects/VideoEffect.h"
-#include "EffectBlockEditorDialog.h"
 #include "render/EffectBlock.h"
 #include "effects/EffectManager.h"
 #include "models/DMX/DmxMovingHeadComm.h"
@@ -303,6 +308,11 @@ void EffectsGrid::mouseLeftDClick(wxMouseEvent& event) {
     HitLocation selectionType = HitLocation::NONE;
     Effect* selectedEffect = GetEffectAtRowAndTime(row, selectedTimeMS, effectIndex, selectionType);
     if (selectedEffect != nullptr) {
+        // Shift+double-click toggles Effect Block child-layer rows on the timeline.
+        if (event.ShiftDown() && IsEffectBlockHost(selectedEffect)) {
+            ToggleEffectBlockOpen(selectedEffect);
+            return;
+        }
         if ((mTimingPlayOnDClick && event.ShiftDown()) ||
             (!mTimingPlayOnDClick && !event.ShiftDown())) {
             if (selectedEffect->GetParentEffectLayer()->GetParentElement()->GetType() == ElementType::ELEMENT_TYPE_TIMING) {
@@ -622,12 +632,51 @@ void EffectsGrid::rightClick(wxMouseEvent& event) {
         menu_create_symbol->Enable(hasSingleEffectForSymbol);
 
         {
-            Effect* blockTarget = symbolTargetEffect;
-            wxString blockLabel = (blockTarget != nullptr && IsEffectBlockHost(blockTarget))
-                                      ? _("Edit Effect Block (experimental)...")
-                                      : _("Create Effect Block (experimental)...");
+            auto blockCandidates = CollectEffectsForBlockCreate();
+            Effect* blockTarget = nullptr;
+            if (_rightClickEffect != nullptr) {
+                blockTarget = _rightClickEffect;
+            } else if (mSelectedEffect != nullptr) {
+                blockTarget = mSelectedEffect;
+            } else if (!blockCandidates.empty()) {
+                blockTarget = blockCandidates.front();
+            }
+
+            const bool alreadyBlock = IsEffectBlockHost(blockTarget);
+            wxString blockLabel = alreadyBlock
+                                     ? (mSequenceElements->GetOpenedEffectBlock() == blockTarget
+                                            ? _("Close Effect Block")
+                                            : _("Open Effect Block"))
+                                     : _("Create Effect Block");
             wxMenuItem* menu_effect_block = mnuLayer.Append(ID_GRID_MNU_CREATE_EFFECT_BLOCK, blockLabel);
-            menu_effect_block->Enable(hasSingleEffectForSymbol);
+
+            bool enableBlock = false;
+            if (alreadyBlock) {
+                enableBlock = blockTarget != nullptr;
+            } else if (!blockCandidates.empty()) {
+                Element* model = nullptr;
+                bool sameModel = true;
+                bool timingOk = true;
+                for (Effect* ef : blockCandidates) {
+                    if (ef == nullptr || ef->GetParentEffectLayer() == nullptr) {
+                        sameModel = false;
+                        break;
+                    }
+                    Element* el = ef->GetParentEffectLayer()->GetParentElement();
+                    if (el == nullptr || el->GetType() == ElementType::ELEMENT_TYPE_TIMING) {
+                        timingOk = false;
+                        break;
+                    }
+                    if (model == nullptr) {
+                        model = el;
+                    } else if (model != el) {
+                        sameModel = false;
+                        break;
+                    }
+                }
+                enableBlock = sameModel && timingOk && model != nullptr;
+            }
+            menu_effect_block->Enable(enableBlock);
         }
 
         if (anyEffectLinkedToSymbol) {
@@ -9476,58 +9525,259 @@ bool EffectsGrid::IsEffectBlockHost(const Effect* effect)
     return effect != nullptr && effect->GetEffectIndex() == EffectManager::eff_EFFECTBLOCK;
 }
 
+std::vector<Effect*> EffectsGrid::CollectEffectsForBlockCreate() const
+{
+    std::vector<Effect*> out;
+    auto selected = GetSelectedEffects();
+    for (Effect* ef : selected) {
+        if (ef != nullptr) {
+            out.push_back(ef);
+        }
+    }
+    auto include = [&out](Effect* candidate) {
+        if (candidate == nullptr) {
+            return;
+        }
+        for (Effect* existing : out) {
+            if (existing == candidate) {
+                return;
+            }
+        }
+        out.push_back(candidate);
+    };
+    include(mSelectedEffect);
+    include(_rightClickEffect);
+    return out;
+}
+
+void EffectsGrid::RefreshEffectBlockRows()
+{
+    if (mSequenceElements != nullptr) {
+        mSequenceElements->PopulateRowInformation();
+    }
+    wxCommandEvent eventRowHeaderChanged(EVT_ROW_HEADINGS_CHANGED);
+    wxPostEvent(GetParent(), eventRowHeaderChanged);
+    ForceRefresh();
+}
+
+void EffectsGrid::ToggleEffectBlockOpen(Effect* host)
+{
+    if (!IsEffectBlockHost(host) || mSequenceElements == nullptr) {
+        return;
+    }
+    if (mSequenceElements->GetOpenedEffectBlock() == host) {
+        mSequenceElements->ClearOpenedEffectBlock();
+    } else {
+        mSequenceElements->SetOpenedEffectBlock(host);
+    }
+    RefreshEffectBlockRows();
+}
+
 void EffectsGrid::CreateOrEditEffectBlock()
 {
-    Effect* targetEffect = _rightClickEffect != nullptr ? _rightClickEffect : mSelectedEffect;
-    if (targetEffect == nullptr) {
+    auto candidates = CollectEffectsForBlockCreate();
+    if (candidates.empty()) {
         return;
     }
 
-    EffectLayer* hostLayer = targetEffect->GetParentEffectLayer();
-    if (hostLayer == nullptr || hostLayer->GetParentElement()->GetType() == ElementType::ELEMENT_TYPE_TIMING) {
-        wxMessageBox(_("Effect Blocks can only be created on model effect layers."), _("Effect Block"), wxOK | wxICON_WARNING, this);
+    Effect* primary = _rightClickEffect != nullptr ? _rightClickEffect : mSelectedEffect;
+    if (primary == nullptr) {
+        primary = candidates.front();
+    }
+
+    // Already a block: open/close instead of dialog.
+    if (IsEffectBlockHost(primary) && candidates.size() == 1) {
+        ToggleEffectBlockOpen(primary);
         return;
     }
 
-    const bool alreadyBlock = IsEffectBlockHost(targetEffect);
-    if (!alreadyBlock) {
-        mSequenceElements->get_undo_mgr().CreateUndoStep();
-        targetEffect->SetEffectIndex(EffectManager::eff_EFFECTBLOCK);
-        targetEffect->SetEffectName(xlights->GetEffectManager().GetEffectName(EffectManager::eff_EFFECTBLOCK));
-        targetEffect->SetSettings("", true);
-        mSequenceElements->get_undo_mgr().CaptureModifiedEffect(
-            hostLayer->GetParentElement()->GetName(),
-            hostLayer->GetIndex(),
-            targetEffect->GetID(),
-            targetEffect->GetSettingsAsString(),
-            targetEffect->GetPaletteAsString());
-    }
-
-    if (!alreadyBlock) {
-        // Seed one white On placeholder so OK immediately produces visible output.
-        auto& layers = EffectBlock::Registry().ChildLayers(targetEffect->GetID());
-        if (layers.empty()) {
-            Element* parentElement = hostLayer->GetParentElement();
-            if (parentElement != nullptr) {
-                layers.push_back(std::make_unique<EffectLayer>(parentElement));
-                const std::string name = xlights->GetEffectManager().GetEffectName(EffectManager::eff_ON);
-                std::string palette = "C_BUTTON_Palette1=#FFFFFF,C_CHECKBOX_Palette1=1";
-                const std::string hostPal = targetEffect->GetPaletteAsString();
-                if (!hostPal.empty()) {
-                    palette = hostPal;
-                }
-                layers[0]->AddEffect(0, name, "", palette,
-                                     targetEffect->GetStartTimeMS(), targetEffect->GetEndTimeMS(),
-                                     EFFECT_NOT_SELECTED, false);
-            }
+    Element* model = nullptr;
+    for (Effect* ef : candidates) {
+        if (ef == nullptr || ef->GetParentEffectLayer() == nullptr) {
+            wxMessageBox(_("Cannot create Effect Block from an invalid selection."), _("Effect Block"), wxOK | wxICON_ERROR, this);
+            return;
+        }
+        Element* el = ef->GetParentEffectLayer()->GetParentElement();
+        if (el == nullptr || el->GetType() == ElementType::ELEMENT_TYPE_TIMING) {
+            wxMessageBox(_("Effect Blocks can only be created on model effect layers."), _("Effect Block"), wxOK | wxICON_WARNING, this);
+            return;
+        }
+        if (model == nullptr) {
+            model = el;
+        } else if (model != el) {
+            wxMessageBox(_("Selected effects are on different models. Select effects on a single model to create an Effect Block."),
+                         _("Effect Block"), wxOK | wxICON_WARNING, this);
+            return;
         }
     }
 
-    EffectBlockEditorDialog dlg(this, targetEffect, xlights->GetEffectManager());
-    dlg.ShowModal();
+    EffectLayer* hostLayer = primary->GetParentEffectLayer();
+    if (hostLayer == nullptr) {
+        return;
+    }
+
+    const std::string blockName = xlights->GetEffectManager().GetEffectName(EffectManager::eff_EFFECTBLOCK);
+    std::string defaultPalette = "C_BUTTON_Palette1=#FFFFFF,C_CHECKBOX_Palette1=1";
+
+    if (candidates.size() == 1) {
+        Effect* target = candidates.front();
+        const int layerCount = wxGetNumberFromUser(
+            _("How many child layers should this Effect Block have?"),
+            _("Layers"),
+            _("Create Effect Block"),
+            1,
+            1,
+            EffectBlock::kMaxChildLayers,
+            this);
+        if (layerCount < 1) {
+            return;
+        }
+
+        mSequenceElements->get_undo_mgr().CreateUndoStep();
+        target->SetEffectIndex(EffectManager::eff_EFFECTBLOCK);
+        target->SetEffectName(blockName);
+        target->SetSettings("", true);
+        mSequenceElements->get_undo_mgr().CaptureModifiedEffect(
+            hostLayer->GetParentElement()->GetName(),
+            hostLayer->GetIndex(),
+            target->GetID(),
+            target->GetSettingsAsString(),
+            target->GetPaletteAsString());
+
+        auto& layers = EffectBlock::Registry().ChildLayers(target);
+        layers.clear();
+        for (int i = 0; i < layerCount; ++i) {
+            layers.push_back(std::make_unique<EffectLayer>(model));
+            layers.back()->SetLayerName("EB " + std::to_string(i + 1));
+        }
+        // Seed first layer with a white On so render smoke-tests show something.
+        std::string palette = target->GetPaletteAsString().empty() ? defaultPalette : target->GetPaletteAsString();
+        const std::string onName = xlights->GetEffectManager().GetEffectName(EffectManager::eff_ON);
+        layers[0]->AddEffect(0, onName, "", palette, target->GetStartTimeMS(), target->GetEndTimeMS(), EFFECT_NOT_SELECTED, false);
+
+        mSequenceElements->SetOpenedEffectBlock(target);
+    } else {
+        mSequenceElements->get_undo_mgr().CreateUndoStep();
+
+        // Group by source EffectLayer* (order by model layer number).
+        std::map<int, EffectLayer*> layersByIndex;
+        std::map<EffectLayer*, std::vector<Effect*>> byLayer;
+        int startMS = candidates.front()->GetStartTimeMS();
+        int endMS = candidates.front()->GetEndTimeMS();
+        for (Effect* ef : candidates) {
+            EffectLayer* src = ef->GetParentEffectLayer();
+            byLayer[src].push_back(ef);
+            layersByIndex[src->GetLayerNumber()] = src;
+            startMS = std::min(startMS, ef->GetStartTimeMS());
+            endMS = std::max(endMS, ef->GetEndTimeMS());
+        }
+
+        if (hostLayer->HasEffectsInTimeRange(startMS, endMS)) {
+            // Allow if the only effects in range are ones we're about to move.
+            bool blocking = false;
+            for (int i = 0; i < hostLayer->GetEffectCount(); ++i) {
+                Effect* existing = hostLayer->GetEffect(i);
+                if (existing == nullptr) {
+                    continue;
+                }
+                if (!(existing->GetEndTimeMS() > startMS && existing->GetStartTimeMS() < endMS)) {
+                    continue;
+                }
+                bool selected = false;
+                for (Effect* cand : candidates) {
+                    if (cand == existing) {
+                        selected = true;
+                        break;
+                    }
+                }
+                if (!selected) {
+                    blocking = true;
+                    break;
+                }
+            }
+            if (blocking) {
+                wxMessageBox(_("Cannot create Effect Block: the host layer has other effects overlapping the selected time range."),
+                             _("Effect Block"), wxOK | wxICON_WARNING, this);
+                return;
+            }
+        }
+
+        // Snapshot effect data then remove originals (host slot becomes the block).
+        struct Snapshot {
+            std::string name;
+            std::string settings;
+            std::string palette;
+            int start = 0;
+            int end = 0;
+            bool locked = false;
+            int srcLayerIndex = 0;
+        };
+        std::vector<std::vector<Snapshot>> packed;
+        packed.reserve(layersByIndex.size());
+        for (const auto& kv : layersByIndex) {
+            EffectLayer* src = kv.second;
+            std::vector<Snapshot> snaps;
+            for (Effect* ef : byLayer[src]) {
+                Snapshot s;
+                s.name = ef->GetEffectName();
+                s.settings = ef->GetSettingsAsString();
+                s.palette = ef->GetPaletteAsString();
+                s.start = ef->GetStartTimeMS();
+                s.end = ef->GetEndTimeMS();
+                s.locked = ef->IsLocked();
+                s.srcLayerIndex = src->GetIndex();
+                snaps.push_back(s);
+                mSequenceElements->get_undo_mgr().CaptureEffectToBeDeleted(
+                    model->GetModelName(), src->GetIndex(), ef->GetEffectName(), ef->GetSettingsAsString(),
+                    ef->GetPaletteAsString(), ef->GetStartTimeMS(), ef->GetEndTimeMS(), ef->GetSelected(), ef->GetProtected());
+            }
+            // Delete from highest index within layer to keep indices stable.
+            std::vector<Effect*> toRemove = byLayer[src];
+            std::sort(toRemove.begin(), toRemove.end(), [](Effect* a, Effect* b) {
+                return a->GetID() > b->GetID();
+            });
+            for (Effect* ef : toRemove) {
+                for (int i = 0; i < src->GetEffectCount(); ++i) {
+                    if (src->GetEffect(i) == ef) {
+                        src->RemoveEffect(i);
+                        break;
+                    }
+                }
+            }
+            packed.push_back(std::move(snaps));
+        }
+
+        if (static_cast<int>(packed.size()) > EffectBlock::kMaxChildLayers) {
+            wxMessageBox(wxString::Format(_("Effect Blocks support at most %d child layers."), EffectBlock::kMaxChildLayers),
+                         _("Effect Block"), wxOK | wxICON_WARNING, this);
+            return;
+        }
+
+        Effect* host = hostLayer->AddEffect(0, blockName, "", defaultPalette, startMS, endMS, EFFECT_NOT_SELECTED, false);
+        if (host == nullptr) {
+            wxMessageBox(_("Could not create Effect Block (time range may overlap an existing effect)."),
+                         _("Effect Block"), wxOK | wxICON_ERROR, this);
+            return;
+        }
+        host->SetEffectIndex(EffectManager::eff_EFFECTBLOCK);
+        mSequenceElements->get_undo_mgr().CaptureAddedEffect(model->GetModelName(), hostLayer->GetIndex(), host->GetID());
+
+        auto& childLayers = EffectBlock::Registry().ChildLayers(host);
+        childLayers.clear();
+        for (size_t i = 0; i < packed.size(); ++i) {
+            childLayers.push_back(std::make_unique<EffectLayer>(model));
+            childLayers.back()->SetLayerName("EB " + std::to_string(i + 1));
+            for (const Snapshot& s : packed[i]) {
+                std::string pal = s.palette.empty() ? defaultPalette : s.palette;
+                childLayers.back()->AddEffect(0, s.name, s.settings, pal, s.start, s.end, EFFECT_NOT_SELECTED, s.locked);
+            }
+        }
+
+        mSequenceElements->SetOpenedEffectBlock(host);
+    }
 
     sendRenderDirtyEvent();
-    ForceRefresh();
+    RefreshEffectBlockRows();
 }
 
 void EffectsGrid::CreateSymbolFromEffect()

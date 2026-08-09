@@ -114,7 +114,7 @@ EffectLayer* EffectBlockEditorDialog::SelectedChildLayer() const
     if (idx == wxNOT_FOUND) {
         return nullptr;
     }
-    const auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect->GetID());
+    const auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect);
     if (idx < 0 || idx >= static_cast<int>(layers.size())) {
         return nullptr;
     }
@@ -128,7 +128,7 @@ void EffectBlockEditorDialog::RefreshLayerList()
     }
     const int prev = _layerList->GetSelection();
     _layerList->Clear();
-    const auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect->GetID());
+    const auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect);
     for (size_t i = 0; i < layers.size(); ++i) {
         const EffectLayer* layer = layers[i].get();
         const int count = layer != nullptr ? layer->GetEffectCount() : 0;
@@ -194,7 +194,7 @@ void EffectBlockEditorDialog::OnAddLayer(wxCommandEvent& event)
     if (_hostEffect == nullptr) {
         return;
     }
-    auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect->GetID());
+    auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect);
     if (static_cast<int>(layers.size()) >= EffectBlock::kMaxChildLayers) {
         wxMessageBox(wxString::Format(_("At most %d child layers are allowed in Phase 1."), EffectBlock::kMaxChildLayers),
                      _("Effect Block"), wxOK | wxICON_WARNING, this);
@@ -222,7 +222,7 @@ void EffectBlockEditorDialog::OnRemoveLayer(wxCommandEvent& event)
     if (idx == wxNOT_FOUND) {
         return;
     }
-    auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect->GetID());
+    auto& layers = EffectBlock::Registry().ChildLayers(_hostEffect);
     if (idx < 0 || idx >= static_cast<int>(layers.size())) {
         return;
     }
