@@ -10,7 +10,10 @@
 #include "render/EffectLayer.h"
 #include "render/Element.h"
 
+#include <memory>
+
 #include <wx/button.h>
+#include <wx/event.h>
 #include <wx/listbox.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>

@@ -9,6 +9,7 @@
 #include "EffectBlock.h"
 
 #include "../effects/EffectManager.h"
+#include "../effects/RenderableEffect.h"
 #include "../utils/Parallel.h"
 #include "../utils/string_utils.h"
 #include "Effect.h"
