@@ -534,6 +534,8 @@ xcopy /Y /S /I "$(SolutionDir)..\resources\meshobjects\*" "$(TargetDir)meshobjec
     <ClCompile Include="..\src-core\effects\AdjustEffect.cpp" />
     <ClCompile Include="..\src-ui-wx\effectpanels\assist\SketchAssistPanel.cpp" />
     <ClCompile Include="..\src-core\effects\DuplicateEffect.cpp" />
+    <ClCompile Include="..\src-core\effects\EffectBlockEffect.cpp" />
+    <ClCompile Include="..\src-core\render\EffectBlock.cpp" />
     <ClCompile Include="..\src-core\effects\FX.cpp" />
     <ClCompile Include="..\src-core\effects\GuitarEffect.cpp" />
     <ClCompile Include="..\src-core\effects\ispc\ISPCComputeUtilities.cpp" />
@@ -1248,6 +1250,8 @@ xcopy /Y /S /I "$(SolutionDir)..\resources\meshobjects\*" "$(TargetDir)meshobjec
     <ClInclude Include="..\src-ui-wx\effectpanels\assist\xlGridCanvasMorph.h" />
     <ClInclude Include="..\src-ui-wx\effectpanels\assist\xlGridCanvasPictures.h" />
     <ClInclude Include="..\src-core\effects\DuplicateEffect.h" />
+    <ClInclude Include="..\src-core\effects\EffectBlockEffect.h" />
+    <ClInclude Include="..\src-core\render\EffectBlock.h" />
     <ClInclude Include="..\src-core\effects\FX.h" />
     <ClInclude Include="..\src-core\effects\GuitarEffect.h" />
     <ClInclude Include="..\src-core\effects\ispc\BarsFunctions.ispc.h" />

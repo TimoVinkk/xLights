@@ -1,0 +1,15 @@
+---
+description: Effect Blocks experimental fork — path ownership and design lock
+globs:
+  - src-core/**
+  - src-ui-wx/**
+  - docs/effect-blocks/**
+---
+
+Before editing Effect Blocks code, read `docs/effect-blocks/AGENT_COORDINATION.md` and `docs/effect-blocks/DESIGN_LOCK.md`.
+
+Do not modify `RenderEngine.cpp`, `PixelBuffer.cpp` layer blending, or `RowHeading` unless explicitly assigned.
+
+Prefer the side-map child layer model; do not add fields to base `Effect`.
+
+Integration branch: `effect-blocks` on https://github.com/TimoVinkk/xLights

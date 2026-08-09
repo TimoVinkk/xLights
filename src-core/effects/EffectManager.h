@@ -76,7 +76,8 @@ public:
 		eff_VIDEO,
 		eff_VUMETER,
         eff_WARP,
-        eff_WAVE,
+		eff_WAVE,
+        eff_EFFECTBLOCK,
         eff_LASTEFFECT //Always the last entry
     };
 

@@ -1,0 +1,150 @@
+name: Effect Blocks Windows CI
+
+# Fork workflow: builds effect-blocks branch without editing upstream win_CI.yml
+
+on:
+  push:
+    branches: [ effect-blocks ]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    branches: [ effect-blocks ]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  workflow_dispatch:
+
+concurrency:
+  group: effect-blocks-win-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      WX_VERSION: xlights_2026.13
+      SCCACHE_GHA_ENABLED: "true"
+
+    steps:
+    - name: Checkout xLights
+      uses: actions/checkout@v4
+      with:
+        submodules: true
+
+    - name: Setup MSVC dev environment
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+
+    - name: Install ISPC
+      uses: ispc/install-ispc-action@main
+      with:
+        version: 1.31.0
+
+    - name: Install Vulkan SDK
+      uses: jakoch/install-vulkan-sdk-action@v1
+      with:
+        install_runtime: false
+        cache: true
+
+    - name: Setup sccache
+      uses: mozilla-actions/sccache-action@v0.0.9
+
+    - name: Configure sccache
+      shell: bash
+      run: |
+        if ! sccache --zero-stats; then
+          echo "::warning::sccache GHA backend unavailable; falling back to local disk"
+          echo "SCCACHE_GHA_ENABLED=" >> "$GITHUB_ENV"
+          sccache --stop-server 2>/dev/null || true
+        fi
+
+    - name: Create sccache-cl wrapper
+      shell: pwsh
+      run: |
+        $wrapperDir = "${{ runner.temp }}\sccache-wrapper"
+        New-Item -ItemType Directory -Force -Path $wrapperDir | Out-Null
+        @'
+        @echo off
+        setlocal
+        :findsrc
+        set "SRC=%~1"
+        shift
+        if not "%~1"=="" goto findsrc
+        for %%F in ("%SRC%") do set "BASE=%%~nF"
+        if not defined BASE set "BASE=%RANDOM%"
+        set "CLLOG=%TEMP%\sccache-cl-%BASE%.log"
+        sccache.exe cl.exe %* > "%CLLOG%" 2>&1
+        set "RC=%ERRORLEVEL%"
+        type "%CLLOG%"
+        if not "%RC%"=="0" (
+            echo cl.bat FAILED ^(rc=%RC%^) for %SRC% 1>&2
+            type "%CLLOG%" 1>&2
+        )
+        del "%CLLOG%" 2>nul
+        exit /b %RC%
+        '@ | Set-Content -Encoding Ascii "$wrapperDir\cl.bat"
+        echo "SCCACHE_WRAPPER_DIR=$wrapperDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+    - name: Write sccache MSBuild overrides
+      shell: pwsh
+      working-directory: xLights
+      run: |
+        @'
+        <Project>
+          <PropertyGroup>
+            <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+            <BuildStlModules>false</BuildStlModules>
+          </PropertyGroup>
+          <ItemDefinitionGroup>
+            <ClCompile>
+              <DebugInformationFormat>OldStyle</DebugInformationFormat>
+              <MultiProcessorCompilation>false</MultiProcessorCompilation>
+              <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+            </ClCompile>
+          </ItemDefinitionGroup>
+        </Project>
+        '@ | Set-Content -Encoding UTF8 Directory.Build.targets
+
+    - name: Download wxWidgets
+      shell: pwsh
+      run: |
+        git clone --depth=1 --shallow-submodules --recurse-submodules `
+          -b $env:WX_VERSION https://github.com/xLightsSequencer/wxWidgets wxWidgets
+        New-Item -ItemType Junction -Path "..\wxWidgets" `
+          -Target "$((Resolve-Path wxWidgets).Path)" | Out-Null
+
+    - name: Cache wxWidgets
+      id: cache-wx
+      uses: actions/cache@v4
+      with:
+        path: |
+          wxWidgets/lib/vc_x64_lib
+          wxWidgets/include
+        key: ${{ runner.os }}-wx-${{ env.WX_VERSION }}-effect-blocks
+
+    - name: Build wxWidgets
+      if: steps.cache-wx.outputs.cache-hit != 'true'
+      working-directory: wxWidgets
+      run: msbuild /m .\build\msw\wx_vc17.sln /p:Configuration="Release" /p:Platform="x64"
+
+    - name: xLights
+      working-directory: xLights
+      shell: pwsh
+      run: |
+        msbuild /m:10 xLights.sln `
+          /p:Configuration="Release" /p:Platform="x64" `
+          /p:CLToolExe=cl.bat /p:CLToolPath="$env:SCCACHE_WRAPPER_DIR" `
+          /p:TrackFileAccess=false `
+          /p:UseMultiToolTask=true
+
+    - name: sccache stats
+      run: sccache --show-stats
+
+    - name: Upload xLights Exe
+      uses: actions/upload-artifact@v4
+      with:
+        name: xLights_Exe
+        path: 'xLights\x64\Release\**'
+        retention-days: 14

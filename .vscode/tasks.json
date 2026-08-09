@@ -1,41 +1,24 @@
 {
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "label": "make build xLights",
-            "type": "shell",
-            "command": "",
-            "args": [
-                "make",
-                "xLights",
-                "debug",
-            ],
-            "group":  {
-                "kind": "build",
-                "isDefault": true
-            },
-            "presentation": {
-                "reveal":"always"
-            },
-            "problemMatcher": "$msCompile"
-        },
-        {
-            "label": "make build All",
-            "type": "shell",
-            "command": "",
-            "args": [
-                "make",
-                "all",
-                "debug",
-            ],
-            "group":  {
-                "kind": "build",
-                "isDefault": true
-            },
-            "presentation": {
-                "reveal":"always"
-            },
-            "problemMatcher": "$msCompile"
-        }
-    ]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Git: Push effect-blocks",
+      "type": "shell",
+      "command": "git push origin effect-blocks",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Open GitHub Actions (fork)",
+      "type": "shell",
+      "command": "start https://github.com/TimoVinkk/xLights/actions/workflows/effect-blocks-win-ci.yml",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run xLights from CI artifact",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/dev/run-from-artifact.bat",
+      "problemMatcher": []
+    }
+  ]
 }

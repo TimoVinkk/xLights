@@ -30,6 +30,7 @@
 #include "CurtainEffect.h"
 #include "DMXEffect.h"
 #include "DuplicateEffect.h"
+#include "EffectBlockEffect.h"
 #include "FacesEffect.h"
 #include "FanEffect.h"
 #include "FillEffect.h"
@@ -156,6 +157,7 @@ EffectManager::EffectManager(std::string metadataDir)
 	add(createEffect(eff_VUMETER));
     add(createEffect(eff_WARP));
     add(createEffect(eff_WAVE));
+    add(createEffect(eff_EFFECTBLOCK));
 
     //Map an old name
     effectsByName["CoroFaces"] = GetEffect("Faces");
@@ -237,6 +239,7 @@ RenderableEffect *EffectManager::createEffect(RGB_EFFECTS_e eff) {
         case eff_VUMETER: return new VUMeterEffect(eff_VUMETER);
         case eff_WARP: return new WarpEffect(eff_WARP);
         case eff_WAVE: return new WaveEffect(eff_WAVE);
+        case eff_EFFECTBLOCK: return new EffectBlockEffect(eff_EFFECTBLOCK);
         default: return nullptr;
     }
 }

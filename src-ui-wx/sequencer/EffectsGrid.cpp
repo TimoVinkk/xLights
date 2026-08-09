@@ -139,6 +139,7 @@ const long EffectsGrid::ID_GRID_MNU_DUPLICATE_EFFECT = wxNewId();
 const long EffectsGrid::ID_GRID_MNU_CREATE_TIMING_FROM_EFFECT = wxNewId();
 const long EffectsGrid::ID_GRID_MNU_FILL_REGION = wxNewId();
 const long EffectsGrid::ID_GRID_MNU_CREATE_SYMBOL = wxNewId();
+const long EffectsGrid::ID_GRID_MNU_CREATE_EFFECT_BLOCK = wxNewId();
 const long EffectsGrid::ID_GRID_MNU_UNLINK_SYMBOL = wxNewId();
 const long EffectsGrid::ID_GRID_MNU_LINK_SYMBOL_BASE = wxNewId();
 
@@ -616,6 +617,8 @@ void EffectsGrid::rightClick(wxMouseEvent& event) {
 
         wxMenuItem* menu_create_symbol = mnuLayer.Append(ID_GRID_MNU_CREATE_SYMBOL, "Create Symbol from Effect...");
         menu_create_symbol->Enable(hasSingleEffectForSymbol);
+
+        mnuLayer.Append(ID_GRID_MNU_CREATE_EFFECT_BLOCK, "Create Effect Block (experimental)...");
 
         if (anyEffectLinkedToSymbol) {
             mnuLayer.Append(ID_GRID_MNU_UNLINK_SYMBOL, "Unlink from Symbol");
@@ -1513,6 +1516,13 @@ void EffectsGrid::OnGridPopup(wxCommandEvent& event) {
         RemoveShimmer();
     } else if (id == ID_GRID_MNU_CREATE_SYMBOL) {
         CreateSymbolFromEffect();
+    } else if (id == ID_GRID_MNU_CREATE_EFFECT_BLOCK) {
+        wxMessageBox(
+            "Effect Block UI prototype: use the Effect Block effect from the effect panel.\n"
+            "Full create/edit flow is tracked in docs/effect-blocks/DESIGN_LOCK.md.",
+            "Effect Blocks",
+            wxOK | wxICON_INFORMATION,
+            this);
     } else if (id == ID_GRID_MNU_UNLINK_SYMBOL) {
         UnlinkEffectFromSymbol();
     } else if (id >= ID_GRID_MNU_LINK_SYMBOL_BASE && id < ID_GRID_MNU_LINK_SYMBOL_BASE + 100) {

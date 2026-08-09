@@ -471,6 +471,7 @@ private:
     static const long ID_GRID_MNU_CREATE_TIMING_FROM_EFFECT;
     static const long ID_GRID_MNU_FILL_REGION;
     static const long ID_GRID_MNU_CREATE_SYMBOL;
+    static const long ID_GRID_MNU_CREATE_EFFECT_BLOCK;
     static const long ID_GRID_MNU_UNLINK_SYMBOL;
     static const long ID_GRID_MNU_LINK_SYMBOL_BASE;
     EventPlayEffectArgs* playArgs = nullptr;
