@@ -133,11 +133,20 @@ jobs:
       working-directory: xLights
       shell: pwsh
       run: |
+        $log = Join-Path $env:RUNNER_TEMP "msbuild-effect-blocks.log"
         msbuild /m:10 xLights.sln `
           /p:Configuration="Release" /p:Platform="x64" `
           /p:CLToolExe=cl.bat /p:CLToolPath="$env:SCCACHE_WRAPPER_DIR" `
           /p:TrackFileAccess=false `
-          /p:UseMultiToolTask=true
+          /p:UseMultiToolTask=true `
+          /fl /flp:"logfile=$log;verbosity=normal"
+        if ($LASTEXITCODE -ne 0) {
+          Write-Host "::group::MSBuild tail (errors)"
+          Select-String -Path $log -Pattern "error C|error LNK|fatal error|MSB3073|FAILED" | Select-Object -Last 40 | ForEach-Object { $_.Line }
+          Get-Content $log -Tail 80
+          Write-Host "::endgroup::"
+          exit $LASTEXITCODE
+        }
 
     - name: sccache stats
       run: sccache --show-stats

@@ -2472,6 +2472,7 @@ void AppendEffectBlockChildLayersToEffectNode(
     std::unordered_map<std::string, int>& effectStrings,
     pugi::xml_node& effectDB_Node)
 {
+    // Called from SequenceFile::WriteEffectsPugi for Effect Block nested layers.
     if (hostEffect == nullptr
         || (hostEffect->GetEffectIndex() != EffectManager::eff_EFFECTBLOCK
             && hostEffect->GetEffectName() != "Effect Block")) {
