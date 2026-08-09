@@ -12,7 +12,8 @@ Experimental **Effect Blocks** work happens on branch **`effect-blocks`**, not o
 | [docs/effect-blocks/PROJECT_BRIEF.md](docs/effect-blocks/PROJECT_BRIEF.md) | Feature goals and phases |
 | [docs/effect-blocks/PHASE0_REPORT.md](docs/effect-blocks/PHASE0_REPORT.md) | Architecture research (no code) |
 | [docs/effect-blocks/AGENT_COORDINATION.md](docs/effect-blocks/AGENT_COORDINATION.md) | Parallel agent waves and path ownership |
-| [docs/effect-blocks/DESIGN_LOCK.md](docs/effect-blocks/DESIGN_LOCK.md) | Locked Phase 1 design decisions |
+| [docs/effect-blocks/DESIGN_LOCK.md](docs/effect-blocks/DESIGN_LOCK.md) | Locked design decisions (render + Phase 2 UI) |
+| [docs/effect-blocks/PHASE2_UI.md](docs/effect-blocks/PHASE2_UI.md) | Timeline-native Effect Block UI plan |
 
 ## Build (no local compiler required)
 
