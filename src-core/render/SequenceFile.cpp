@@ -42,13 +42,8 @@
 
 #include <log.h>
 
-void AppendEffectBlockChildLayersToEffectNode(
-    Effect* hostEffect,
-    pugi::xml_node& effect_node,
-    std::unordered_map<std::string, int>& colorPalettes,
-    pugi::xml_node& colorPalette_node,
-    std::unordered_map<std::string, int>& effectStrings,
-    pugi::xml_node& effectDB_Node);
+#include "EffectBlock.h"
+#include "EffectLayer.h"
 
 //     #define USE_COMPRESSION
 
@@ -1287,6 +1282,43 @@ std::vector<std::string> SequenceFile::GetTimingList(const SequenceElements& seq
 }
 
 // Legacy Save()/WriteEffects/AddJukebox removed — Save now uses BuildDocument + pugixml
+
+static void WriteEffectsPugi(EffectLayer* layer,
+    pugi::xml_node& effect_layer_node,
+    std::unordered_map<std::string, int>& colorPalettes,
+    pugi::xml_node& colorPalette_node,
+    std::unordered_map<std::string, int>& effectStrings,
+    pugi::xml_node& effectDB_Node);
+
+static void AppendEffectBlockChildLayersToEffectNode(
+    Effect* hostEffect,
+    pugi::xml_node& effect_node,
+    std::unordered_map<std::string, int>& colorPalettes,
+    pugi::xml_node& colorPalette_node,
+    std::unordered_map<std::string, int>& effectStrings,
+    pugi::xml_node& effectDB_Node)
+{
+    if (hostEffect == nullptr
+        || (hostEffect->GetEffectIndex() != EffectManager::eff_EFFECTBLOCK
+            && hostEffect->GetEffectName() != "Effect Block")) {
+        return;
+    }
+    const auto& childLayers = EffectBlock::Registry().ChildLayers(hostEffect->GetID());
+    for (const auto& childLayerPtr : childLayers) {
+        if (childLayerPtr == nullptr) {
+            continue;
+        }
+        EffectLayer* childLayer = childLayerPtr.get();
+        if (childLayer->GetEffectCount() == 0 && childLayer->GetLayerName().empty()) {
+            continue;
+        }
+        auto child_layer_node = effect_node.append_child("EffectLayer");
+        if (!childLayer->GetLayerName().empty()) {
+            child_layer_node.append_attribute("layerName") = childLayer->GetLayerName();
+        }
+        WriteEffectsPugi(childLayer, child_layer_node, colorPalettes, colorPalette_node, effectStrings, effectDB_Node);
+    }
+}
 
 static void WriteEffectsPugi(EffectLayer* layer,
     pugi::xml_node& effect_layer_node,
