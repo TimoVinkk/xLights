@@ -289,11 +289,13 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
     PixelBufferClass nested(ctx);
     nested.InitBuffer(*model, numChildLayers, frameTimeMs);
 
-    // Brace-init avoids most-vexing-parse: settingsMaps(size_t(n)) is a function decl.
-    const size_t layerCount = static_cast<size_t>(numChildLayers);
-    std::vector<bool> validLayers(layerCount, false);
-    std::vector<SettingsMap> settingsMaps(layerCount);
-    std::vector<int> lastEffectIdx(layerCount, 0);
+    // Match RenderEngine: default-construct then assign (never Type(name) form).
+    std::vector<bool> validLayers;
+    std::vector<SettingsMap> blockSettingsMaps;
+    std::vector<int> lastEffectIdx;
+    validLayers.assign(static_cast<size_t>(numChildLayers), false);
+    blockSettingsMaps.assign(static_cast<size_t>(numChildLayers), SettingsMap());
+    lastEffectIdx.assign(static_cast<size_t>(numChildLayers), 0);
 
     for (int layer = numChildLayers - 1; layer >= 0; --layer) {
         const size_t layerIdx = static_cast<size_t>(layer);
@@ -302,11 +304,9 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
             continue;
         }
 
-        SettingsMap& layerSettings = settingsMaps[layerIdx];
-        int& lastIdx = lastEffectIdx[layerIdx];
-        Effect* ef = FindEffectForFrame(elayer, frame, frameTimeMs, lastIdx);
+        Effect* ef = FindEffectForFrame(elayer, frame, frameTimeMs, lastEffectIdx[layerIdx]);
 
-        InitializeLayer(layer, frame, ef, layerSettings, &nested);
+        InitializeLayer(layer, frame, ef, blockSettingsMaps[layerIdx], &nested);
 
         if (nested.IsVariableSubBuffer(layer)) {
             nested.PrepareVariableSubBuffer(frame, layer);
@@ -328,19 +328,19 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
         }
 
         if (nested.IsCanvasMix(layer) && layer < numChildLayers - 1 && !nested.IsRenderingDisabled(layer)) {
-            if (LayerSelectedIncludesCanvasBlend(layerSettings)) {
+            if (LayerSelectedIncludesCanvasBlend(blockSettingsMaps[layerIdx])) {
                 WarnCanvasBlendOnce();
             } else {
                 PreloadCanvasLayer(layer, frame, nested, validLayers);
             }
         }
 
-        const bool rendered = RenderChildEffect(ef, layer, frame, layerSettings, nested);
-        validLayers[layerIdx] = rendered;
+        validLayers[layerIdx] = RenderChildEffect(ef, layer, frame, blockSettingsMaps[layerIdx], nested);
     }
 
     for (int layer = numChildLayers - 1; layer >= 0; --layer) {
-        if (validLayers[static_cast<size_t>(layer)]) {
+        const size_t layerIdx = static_cast<size_t>(layer);
+        if (validLayers[layerIdx]) {
             GPURenderUtils::waitForRenderCompletion(&nested.BufferForLayer(layer, -1));
         }
     }

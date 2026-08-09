@@ -143,7 +143,17 @@ jobs:
           /fl /flp:"logfile=$log;verbosity=normal"
         if ($LASTEXITCODE -ne 0) {
           Write-Host "::group::MSBuild tail (errors)"
-          Select-String -Path $log -Pattern "error C|error LNK|fatal error|MSB3073|FAILED" | Select-Object -Last 40 | ForEach-Object { Write-Host $_.Line }
+          $errLines = Select-String -Path $log -Pattern "error C\d+|error LNK\d+|fatal error|MSB3073" | Select-Object -Last 60
+          foreach ($e in $errLines) {
+            Write-Host $e.Line
+            # Surface as Actions annotations (visible on run summary without downloading the log artifact).
+            if ($e.Line -match '(?i)(?:^|\\)(?<file>[^\\]+\.(?:cpp|h|hpp|c|cc))\((?<line>\d+)(?:,(?<col>\d+))?\)\s*:\s*(?:fatal\s+)?error\s+(?<code>C\d+|LNK\d+)\s*:\s*(?<msg>.*)$') {
+              $f = $Matches['file']; $ln = $Matches['line']; $msg = $Matches['msg'].Trim(); $code = $Matches['code']
+              Write-Host "::error file=$f,line=$ln,title=$code::$msg"
+            } else {
+              Write-Host "::error title=MSBuild::$($e.Line)"
+            }
+          }
           Get-Content $log -Tail 80 | ForEach-Object { Write-Host $_ }
           Write-Host "::endgroup::"
           exit $LASTEXITCODE
