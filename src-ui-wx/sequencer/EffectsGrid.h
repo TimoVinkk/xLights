@@ -318,6 +318,9 @@ private:
     void UnlinkEffectFromSymbol();
     void LinkEffectToSymbol(int symbolIndex);
 
+    void CreateOrEditEffectBlock();
+    static bool IsEffectBlockHost(const Effect* effect);
+
     SequenceElements* mSequenceElements = nullptr;
     bool mIsDrawing = false;
     bool mGridIconBackgrounds;
