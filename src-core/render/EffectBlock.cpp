@@ -11,6 +11,7 @@
 #include "../effects/EffectManager.h"
 #include "../effects/RenderableEffect.h"
 #include "../utils/Parallel.h"
+#include "../utils/UtilClasses.h"
 #include "../utils/string_utils.h"
 #include "Effect.h"
 #include "EffectLayer.h"
@@ -137,7 +138,7 @@ bool RenderChildEffect(Effect* ef, int layer, int frame, SettingsMap& settingsMa
         return false;
     }
 
-    RenderContext* ctx = nested.renderContext;
+    RenderContext* ctx = nested.GetRenderContext();
     if (ctx == nullptr) {
         return false;
     }
@@ -293,16 +294,16 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
     std::vector<int> lastEffectIdx(size_t(numChildLayers), 0);
 
     for (int layer = numChildLayers - 1; layer >= 0; --layer) {
-        EffectLayer* elayer = childLayerStorage[size_t(layer)].get();
+        EffectLayer* elayer = childLayerStorage[static_cast<size_t>(layer)].get();
         if (elayer == nullptr) {
             continue;
         }
 
-        int lastIdx = lastEffectIdx[size_t(layer)];
+        SettingsMap& layerSettings = settingsMaps[static_cast<size_t>(layer)];
+        int& lastIdx = lastEffectIdx[static_cast<size_t>(layer)];
         Effect* ef = FindEffectForFrame(elayer, frame, frameTimeMs, lastIdx);
-        lastEffectIdx[size_t(layer)] = lastIdx;
 
-        InitializeLayer(layer, frame, ef, settingsMaps[size_t(layer)], &nested);
+        InitializeLayer(layer, frame, ef, layerSettings, &nested);
 
         if (nested.IsVariableSubBuffer(layer)) {
             nested.PrepareVariableSubBuffer(frame, layer);
@@ -324,14 +325,15 @@ void EffectBlock::RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output)
         }
 
         if (nested.IsCanvasMix(layer) && layer < numChildLayers - 1 && !nested.IsRenderingDisabled(layer)) {
-            if (LayerSelectedIncludesCanvasBlend(settingsMaps[size_t(layer)])) {
+            if (LayerSelectedIncludesCanvasBlend(layerSettings)) {
                 WarnCanvasBlendOnce();
             } else {
                 PreloadCanvasLayer(layer, frame, nested, validLayers);
             }
         }
 
-        validLayers[size_t(layer)] = RenderChildEffect(ef, layer, frame, settingsMaps[size_t(layer)], nested);
+        const bool rendered = RenderChildEffect(ef, layer, frame, layerSettings, nested);
+        validLayers[static_cast<size_t>(layer)] = rendered;
     }
 
     for (int layer = numChildLayers - 1; layer >= 0; --layer) {

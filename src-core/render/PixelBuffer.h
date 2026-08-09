@@ -407,6 +407,9 @@ public:
     const Model* GetModel() const {
         return model;
     }
+    RenderContext* GetRenderContext() const {
+        return renderContext;
+    }
 
     RenderBuffer& BufferForLayer(int i, int idx);
     uint32_t BufferCountForLayer(int i);
