@@ -56,6 +56,9 @@
 #include "effects/PicturesEffect.h"
 #include "effects/ShaderEffect.h"
 #include "effects/VideoEffect.h"
+#include "EffectBlockEditorDialog.h"
+#include "render/EffectBlock.h"
+#include "effects/EffectManager.h"
 #include "models/DMX/DmxMovingHeadComm.h"
 #include "models/Model.h"
 #include "models/ModelGroup.h"
@@ -618,7 +621,14 @@ void EffectsGrid::rightClick(wxMouseEvent& event) {
         wxMenuItem* menu_create_symbol = mnuLayer.Append(ID_GRID_MNU_CREATE_SYMBOL, "Create Symbol from Effect...");
         menu_create_symbol->Enable(hasSingleEffectForSymbol);
 
-        mnuLayer.Append(ID_GRID_MNU_CREATE_EFFECT_BLOCK, "Create Effect Block (experimental)...");
+        {
+            Effect* blockTarget = symbolTargetEffect;
+            wxString blockLabel = (blockTarget != nullptr && IsEffectBlockHost(blockTarget))
+                                      ? _("Edit Effect Block (experimental)...")
+                                      : _("Create Effect Block (experimental)...");
+            wxMenuItem* menu_effect_block = mnuLayer.Append(ID_GRID_MNU_CREATE_EFFECT_BLOCK, blockLabel);
+            menu_effect_block->Enable(hasSingleEffectForSymbol);
+        }
 
         if (anyEffectLinkedToSymbol) {
             mnuLayer.Append(ID_GRID_MNU_UNLINK_SYMBOL, "Unlink from Symbol");
@@ -1517,12 +1527,7 @@ void EffectsGrid::OnGridPopup(wxCommandEvent& event) {
     } else if (id == ID_GRID_MNU_CREATE_SYMBOL) {
         CreateSymbolFromEffect();
     } else if (id == ID_GRID_MNU_CREATE_EFFECT_BLOCK) {
-        wxMessageBox(
-            "Effect Block UI prototype: use the Effect Block effect from the effect panel.\n"
-            "Full create/edit flow is tracked in docs/effect-blocks/DESIGN_LOCK.md.",
-            "Effect Blocks",
-            wxOK | wxICON_INFORMATION,
-            this);
+        CreateOrEditEffectBlock();
     } else if (id == ID_GRID_MNU_UNLINK_SYMBOL) {
         UnlinkEffectFromSymbol();
     } else if (id >= ID_GRID_MNU_LINK_SYMBOL_BASE && id < ID_GRID_MNU_LINK_SYMBOL_BASE + 100) {
@@ -9461,6 +9466,45 @@ void EffectsGrid::FillRegionFromTimingMarks() {
 
     spdlog::debug("FillRegionFromTimingMarks: Created {} effects in region '{}'",
         effectsCreated, region->name);
+
+    sendRenderDirtyEvent();
+    ForceRefresh();
+}
+
+bool EffectsGrid::IsEffectBlockHost(const Effect* effect)
+{
+    return effect != nullptr && effect->GetEffectIndex() == EffectManager::eff_EFFECTBLOCK;
+}
+
+void EffectsGrid::CreateOrEditEffectBlock()
+{
+    Effect* targetEffect = _rightClickEffect != nullptr ? _rightClickEffect : mSelectedEffect;
+    if (targetEffect == nullptr) {
+        return;
+    }
+
+    EffectLayer* hostLayer = targetEffect->GetParentEffectLayer();
+    if (hostLayer == nullptr || hostLayer->GetParentElement()->GetType() == ElementType::ELEMENT_TYPE_TIMING) {
+        wxMessageBox(_("Effect Blocks can only be created on model effect layers."), _("Effect Block"), wxOK | wxICON_WARNING, this);
+        return;
+    }
+
+    const bool alreadyBlock = IsEffectBlockHost(targetEffect);
+    if (!alreadyBlock) {
+        mSequenceElements->get_undo_mgr().CreateUndoStep();
+        targetEffect->SetEffectIndex(EffectManager::eff_EFFECTBLOCK);
+        targetEffect->SetEffectName(xlights->GetEffectManager().GetEffectName(EffectManager::eff_EFFECTBLOCK));
+        targetEffect->SetSettings("");
+        mSequenceElements->get_undo_mgr().CaptureModifiedEffect(
+            hostLayer->GetParentElement()->GetName(),
+            hostLayer->GetIndex(),
+            targetEffect->GetID(),
+            targetEffect->GetSettingsAsString(),
+            targetEffect->GetPaletteAsString());
+    }
+
+    EffectBlockEditorDialog dlg(this, targetEffect, xlights->GetEffectManager());
+    dlg.ShowModal();
 
     sendRenderDirtyEvent();
     ForceRefresh();
