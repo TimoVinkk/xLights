@@ -42,6 +42,14 @@
 
 #include <log.h>
 
+void AppendEffectBlockChildLayersToEffectNode(
+    Effect* hostEffect,
+    pugi::xml_node& effect_node,
+    std::unordered_map<std::string, int>& colorPalettes,
+    pugi::xml_node& colorPalette_node,
+    std::unordered_map<std::string, int>& effectStrings,
+    pugi::xml_node& effectDB_Node);
+
 //     #define USE_COMPRESSION
 
 const std::string SequenceFile::ERASE_MODE = "<rendered: erase-mode>";
@@ -1329,6 +1337,7 @@ static void WriteEffectsPugi(EffectLayer* layer,
             }
             effect_node.append_attribute("palette") = pref;
         }
+        AppendEffectBlockChildLayersToEffectNode(effect, effect_node, colorPalettes, colorPalette_node, effectStrings, effectDB_Node);
     }
 }
 
