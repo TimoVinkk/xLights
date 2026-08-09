@@ -28,6 +28,7 @@ public:
     std::vector<std::unique_ptr<EffectLayer>>& ChildLayers(int hostEffectId);
     const std::vector<std::unique_ptr<EffectLayer>>& ChildLayers(int hostEffectId) const;
 
+    // Composites child layers into host RenderBuffer for the current frame (Phase 1 mini-pipeline).
     void RenderIntoBuffer(Effect* hostEffect, RenderBuffer& output);
 
     static EffectBlock& Registry();
